@@ -38,3 +38,4 @@ clap = { version = "4", features = ["derive"] }
 scrap = "0.5"
 arboard = "3"
 ffmpeg-next = "9"
+minifb = "0.28"

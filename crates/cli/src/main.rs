@@ -1,8 +1,11 @@
+mod viewer;
+
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use ra_protocol::*;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::info;
 
 #[derive(Parser)]
@@ -109,6 +112,24 @@ enum Command {
         /// Listen port
         #[arg(short, long, default_value_t = DEFAULT_PORT + 1)]
         port: u16,
+    },
+
+    /// Connect with windowed viewer (shows remote screen)
+    View {
+        /// Host address (ip:port)
+        host: String,
+
+        /// Session mode
+        #[arg(short, long, default_value = "desktop")]
+        mode: String,
+
+        /// Target resolution width
+        #[arg(long, default_value_t = 1920)]
+        width: u32,
+
+        /// Target resolution height
+        #[arg(long, default_value_t = 1080)]
+        height: u32,
     },
 
     /// Show connection stats
@@ -309,6 +330,46 @@ async fn main() -> Result<()> {
         Command::Relay { port } => {
             let relay = ra_relay::RelayServer::new();
             relay.run(port).await?;
+        }
+
+        Command::View { host, mode, width, height } => {
+            let addr: SocketAddr = host.parse()?;
+            let session_mode = match mode.as_str() {
+                "game" | "gaming" | "stream" => SessionMode::GameStreaming,
+                _ => SessionMode::RemoteDesktop,
+            };
+            let mut config = match &session_mode {
+                SessionMode::GameStreaming => ra_client::ClientConfig::game_streaming(addr),
+                SessionMode::RemoteDesktop => ra_client::ClientConfig::remote_desktop(addr),
+            };
+            config.video.width = width;
+            config.video.height = height;
+            config.auth_store_path = default_auth_path();
+
+            let w = width as usize;
+            let h = height as usize;
+            let receiver = Arc::new(viewer::WindowedReceiver::new(w, h));
+            let (input_tx, input_rx) = tokio::sync::mpsc::channel(64);
+
+            let recv_clone = Arc::clone(&receiver);
+
+            // Run window on a separate thread (main thread stays with tokio)
+            // On macOS, minifb window must be on the main thread, but tokio::main
+            // already occupies it. Use spawn_blocking for the client instead.
+            let client_done = Arc::new(AtomicBool::new(false));
+            let cd = Arc::clone(&client_done);
+            std::thread::spawn(move || {
+                let rt = tokio::runtime::Runtime::new().unwrap();
+                rt.block_on(async move {
+                    if let Err(e) = ra_client::run_client_with_input(config, recv_clone, Some(input_rx)).await {
+                        tracing::error!("Client error: {}", e);
+                    }
+                    cd.store(true, Ordering::Relaxed);
+                });
+            });
+
+            // Window runs on main thread (macOS requirement)
+            viewer::run_window(receiver, input_tx, w, h);
         }
 
         Command::Status => {

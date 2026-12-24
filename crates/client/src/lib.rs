@@ -92,8 +92,16 @@ pub struct FrameStats {
 }
 
 pub async fn run_client(
+    config: ClientConfig,
+    receiver: Arc<dyn FrameReceiver>,
+) -> Result<()> {
+    run_client_with_input(config, receiver, None).await
+}
+
+pub async fn run_client_with_input(
     mut config: ClientConfig,
     receiver: Arc<dyn FrameReceiver>,
+    input_rx: Option<tokio::sync::mpsc::Receiver<InputEvent>>,
 ) -> Result<()> {
     // Auto-detect network topology and adapt
     config.apply_auto_detect();
@@ -203,40 +211,55 @@ pub async fn run_client(
         }
     }
 
-    // 6. Receive frames
+    // 6. Receive frames + forward input
     let mut stats_tracker = ra_protocol::StatsTracker::new(2);
     let mut decoder = Decoder::new(config.video.codec, config.video.width, config.video.height);
     let mut frame_count = 0u64;
+    let mut input_rx = input_rx;
 
     loop {
-        match transport.recv().await? {
-            Some(Message::VideoFrame(header)) => {
-                frame_count += 1;
-                stats_tracker.record_frame();
-                stats_tracker.record_bytes(header.data.len() as u64);
-                let bgra = decoder.decode(&header.data)?;
-                let stats = FrameStats {
-                    fps: stats_tracker.fps(),
-                    latency_ms: stats_tracker.avg_latency_ms(),
-                    bitrate_kbps: stats_tracker.bitrate_kbps(),
-                    frame_number: frame_count,
-                };
-                receiver.on_frame(header.width, header.height, &bgra, &stats);
+        tokio::select! {
+            msg = transport.recv() => {
+                match msg? {
+                    Some(Message::VideoFrame(header)) => {
+                        frame_count += 1;
+                        stats_tracker.record_frame();
+                        stats_tracker.record_bytes(header.data.len() as u64);
+                        let bgra = decoder.decode(&header.data)?;
+                        let stats = FrameStats {
+                            fps: stats_tracker.fps(),
+                            latency_ms: stats_tracker.avg_latency_ms(),
+                            bitrate_kbps: stats_tracker.bitrate_kbps(),
+                            frame_number: frame_count,
+                        };
+                        receiver.on_frame(header.width, header.height, &bgra, &stats);
+                    }
+                    Some(Message::ClipboardSync(data)) => {
+                        receiver.on_clipboard(&data);
+                    }
+                    Some(Message::StopSession) => {
+                        info!("Host ended session");
+                        receiver.on_disconnect("host ended session");
+                        break;
+                    }
+                    None => {
+                        receiver.on_disconnect("connection closed");
+                        break;
+                    }
+                    Some(msg) => {
+                        warn!("Unexpected message: {:?}", msg);
+                    }
+                }
             }
-            Some(Message::ClipboardSync(data)) => {
-                receiver.on_clipboard(&data);
-            }
-            Some(Message::StopSession) => {
-                info!("Host ended session");
-                receiver.on_disconnect("host ended session");
-                break;
-            }
-            None => {
-                receiver.on_disconnect("connection closed");
-                break;
-            }
-            Some(msg) => {
-                warn!("Unexpected message: {:?}", msg);
+            Some(input_event) = async {
+                match &mut input_rx {
+                    Some(rx) => rx.recv().await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                if let Err(e) = transport.send(&Message::InputEvent(input_event)).await {
+                    warn!("Failed to send input: {}", e);
+                }
             }
         }
     }
