@@ -1,0 +1,10 @@
+[package]
+name = "ra-desktop"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ra-protocol = { path = "../protocol" }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+arboard = { workspace = true }

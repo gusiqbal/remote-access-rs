@@ -1,0 +1,11 @@
+[package]
+name = "ra-capture"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ra-protocol = { path = "../protocol" }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+scrap = { workspace = true }

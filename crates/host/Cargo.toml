@@ -1,0 +1,18 @@
+[package]
+name = "ra-host"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ra-protocol = { path = "../protocol" }
+ra-network = { path = "../network" }
+ra-capture = { path = "../capture" }
+ra-codec = { path = "../codec" }
+ra-input = { path = "../input" }
+ra-auth = { path = "../auth" }
+ra-desktop = { path = "../desktop" }
+tokio = { workspace = true }
+quinn = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+bytes = { workspace = true }

@@ -1,0 +1,26 @@
+[package]
+name = "remote-access"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "remote-access"
+path = "src/main.rs"
+
+[dependencies]
+ra-protocol = { path = "../protocol" }
+ra-network = { path = "../network" }
+ra-capture = { path = "../capture" }
+ra-codec = { path = "../codec" }
+ra-input = { path = "../input" }
+ra-auth = { path = "../auth" }
+ra-relay = { path = "../relay" }
+ra-desktop = { path = "../desktop" }
+ra-host = { path = "../host" }
+ra-client = { path = "../client" }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+clap = { workspace = true }
+serde_json = { workspace = true }
