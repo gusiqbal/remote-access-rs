@@ -121,6 +121,7 @@ enum PairAction {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    ra_network::tls::install_crypto_provider();
     let cli = Cli::parse();
 
     tracing_subscriber::fmt()
