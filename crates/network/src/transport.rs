@@ -71,6 +71,14 @@ impl Transport {
         }
     }
 
+    /// Split into independent send/recv halves for concurrent use.
+    pub fn split(self) -> (TransportSender, TransportReceiver) {
+        (
+            TransportSender { send: self.send },
+            TransportReceiver { recv: self.recv, read_buf: self.read_buf },
+        )
+    }
+
     /// Open an additional unidirectional stream for bulk data (video frames).
     pub async fn open_data_stream(&self) -> Result<SendStream> {
         let send = self.connection.open_uni().await?;
@@ -98,6 +106,40 @@ pub async fn listen(addr: SocketAddr) -> Result<Endpoint> {
     let endpoint = Endpoint::server(server_config, addr)?;
     info!("Listening on {}", addr);
     Ok(endpoint)
+}
+
+pub struct TransportSender {
+    send: SendStream,
+}
+
+impl TransportSender {
+    pub async fn send(&mut self, msg: &Message) -> Result<()> {
+        let data = encode_message(msg)?;
+        self.send.write_all(&data).await.context("failed to write message")?;
+        Ok(())
+    }
+}
+
+pub struct TransportReceiver {
+    recv: RecvStream,
+    read_buf: BytesMut,
+}
+
+impl TransportReceiver {
+    pub async fn recv(&mut self) -> Result<Option<Message>> {
+        loop {
+            if let Some(msg) = decode_message(&mut self.read_buf)? {
+                return Ok(Some(msg));
+            }
+            let mut tmp = [0u8; 32 * 1024];
+            match self.recv.read(&mut tmp).await? {
+                Some(n) => {
+                    self.read_buf.extend_from_slice(&tmp[..n]);
+                }
+                None => return Ok(None),
+            }
+        }
+    }
 }
 
 /// Connect to a remote QUIC endpoint.
