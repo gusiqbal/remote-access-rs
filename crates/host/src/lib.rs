@@ -200,7 +200,15 @@ async fn handle_session(
     // Capture thread (blocking — screen capture uses OS APIs)
     let display_idx = config.display_index;
     let capture_handle = tokio::task::spawn_blocking(move || -> Result<()> {
-        let mut capturer = ScreenCapture::new(display_idx)?;
+        let mut capturer = match ScreenCapture::new(display_idx) {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::error!("Screen capture failed: {}", e);
+                tracing::error!("On macOS: grant Screen Recording permission in System Settings > Privacy & Security > Screen Recording");
+                tracing::error!("Add your terminal app (Terminal.app, iTerm, or the app running this binary) to the list");
+                return Err(e);
+            }
+        };
         let mut encoder = Encoder::new(
             session_config.video.codec,
             capturer.width(),

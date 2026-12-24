@@ -91,6 +91,13 @@ enum Command {
     /// List connected displays
     Displays,
 
+    /// Test screen capture (checks permission)
+    TestCapture {
+        /// Display index
+        #[arg(short, long, default_value_t = 0)]
+        display: usize,
+    },
+
     /// Manage paired devices
     Pair {
         #[command(subcommand)]
@@ -227,6 +234,32 @@ async fn main() -> Result<()> {
                         format!("{}:{}", addr.ip(), announce.port),
                         announce.capabilities.join(", "),
                     );
+                }
+            }
+        }
+
+        Command::TestCapture { display: disp_idx } => {
+            println!("Testing screen capture on display {}...", disp_idx);
+            match ra_capture::ScreenCapture::new(disp_idx) {
+                Ok(mut cap) => {
+                    println!("Capturer created: {}x{}", cap.width(), cap.height());
+                    match cap.grab_wait(std::time::Duration::from_secs(2)) {
+                        Ok(Some(frame)) => {
+                            println!("Captured frame: {} bytes ({:.1} MB)", frame.len(), frame.len() as f64 / 1_048_576.0);
+                            println!("Screen capture is working.");
+                        }
+                        Ok(None) => println!("No frame within timeout — display may be idle."),
+                        Err(e) => println!("Frame grab failed: {}", e),
+                    }
+                }
+                Err(e) => {
+                    println!("Screen capture FAILED: {}", e);
+                    println!();
+                    println!("On macOS, grant Screen Recording permission:");
+                    println!("  System Settings > Privacy & Security > Screen Recording");
+                    println!("  Add the terminal app running this binary.");
+                    println!();
+                    println!("Then restart your terminal and try again.");
                 }
             }
         }
