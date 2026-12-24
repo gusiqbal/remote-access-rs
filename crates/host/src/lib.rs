@@ -194,8 +194,11 @@ async fn handle_session(
 
     // 4. Run capture + input loop
     let frame_interval = Duration::from_micros(1_000_000 / config.max_fps as u64);
+    let video_codec = session_config.video.codec;
+    let video_bitrate = session_config.video.bitrate_kbps;
+    let max_fps = config.max_fps;
 
-    let (frame_tx, mut frame_rx) = mpsc::channel::<Vec<u8>>(2);
+    let (frame_tx, mut frame_rx) = mpsc::channel::<ra_codec::EncodedFrame>(2);
 
     // Capture thread (blocking — screen capture uses OS APIs)
     let display_idx = config.display_index;
@@ -209,17 +212,22 @@ async fn handle_session(
                 return Err(e);
             }
         };
-        let mut encoder = Encoder::new(
-            session_config.video.codec,
+        let mut encoder = Encoder::with_params(
+            video_codec,
             capturer.width(),
             capturer.height(),
+            max_fps,
+            video_bitrate,
         );
         loop {
             let frame_start = Instant::now();
             if let Some(bgra) = capturer.grab_wait(Duration::from_millis(50))? {
                 let encoded = encoder.encode(&bgra)?;
-                if frame_tx.blocking_send(encoded.data).is_err() {
-                    break; // receiver dropped
+                if encoded.data.is_empty() {
+                    continue; // encoder buffering
+                }
+                if frame_tx.blocking_send(encoded).is_err() {
+                    break;
                 }
             }
             let elapsed = frame_start.elapsed();
@@ -233,26 +241,26 @@ async fn handle_session(
     // Send frames
     let _send_handle = {
         let mut transport_send = transport;
+        let requested_codec = video_codec;
         tokio::spawn(async move {
             let mut seq = 0u64;
             let start = Instant::now();
-            while let Some(data) = frame_rx.recv().await {
+            while let Some(encoded) = frame_rx.recv().await {
                 seq += 1;
-                let header = VideoFrameHeader {
+                let frame = VideoFrameHeader {
                     sequence: seq,
                     timestamp_us: start.elapsed().as_micros() as u64,
-                    width: 0, // client already knows from config
+                    width: 0,
                     height: 0,
-                    codec: VideoCodec::Raw,
-                    is_keyframe: true,
-                    data_len: data.len() as u32,
+                    codec: requested_codec,
+                    is_keyframe: encoded.is_keyframe,
+                    data_len: encoded.data.len() as u32,
+                    data: encoded.data,
                 };
-                if let Err(e) = transport_send.send(&Message::VideoFrame(header)).await {
-                    error!("Failed to send frame header: {}", e);
+                if let Err(e) = transport_send.send(&Message::VideoFrame(frame)).await {
+                    error!("Failed to send frame: {}", e);
                     break;
                 }
-                // Send frame data on a unidirectional stream for better flow control
-                // ponytail: for v1, send inline. Split to uni stream when perf needs it.
             }
         })
     };

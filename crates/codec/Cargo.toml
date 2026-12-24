@@ -8,3 +8,4 @@ ra-protocol = { path = "../protocol" }
 anyhow = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+ffmpeg-next = { workspace = true }

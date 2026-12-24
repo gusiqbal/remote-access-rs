@@ -205,7 +205,7 @@ pub async fn run_client(
 
     // 6. Receive frames
     let mut stats_tracker = ra_protocol::StatsTracker::new(2);
-    let _decoder = Decoder::new(config.video.codec, config.video.width, config.video.height);
+    let mut decoder = Decoder::new(config.video.codec, config.video.width, config.video.height);
     let mut frame_count = 0u64;
 
     loop {
@@ -213,17 +213,15 @@ pub async fn run_client(
             Some(Message::VideoFrame(header)) => {
                 frame_count += 1;
                 stats_tracker.record_frame();
-                // ponytail: frame data follows header in v1 raw mode
-                // For now, signal the frame was received
+                stats_tracker.record_bytes(header.data.len() as u64);
+                let bgra = decoder.decode(&header.data)?;
                 let stats = FrameStats {
                     fps: stats_tracker.fps(),
                     latency_ms: stats_tracker.avg_latency_ms(),
                     bitrate_kbps: stats_tracker.bitrate_kbps(),
                     frame_number: frame_count,
                 };
-                // In raw codec mode, we'd receive the data inline
-                // This is the frame processing path
-                receiver.on_frame(header.width, header.height, &[], &stats);
+                receiver.on_frame(header.width, header.height, &bgra, &stats);
             }
             Some(Message::ClipboardSync(data)) => {
                 receiver.on_clipboard(&data);

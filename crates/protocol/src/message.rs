@@ -161,7 +161,7 @@ pub struct VideoFrameHeader {
     pub codec: VideoCodec,
     pub is_keyframe: bool,
     pub data_len: u32,
-    // actual data follows as raw bytes after this header
+    pub data: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
