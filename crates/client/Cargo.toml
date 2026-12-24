@@ -1,0 +1,15 @@
+[package]
+name = "ra-client"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ra-protocol = { path = "../protocol" }
+ra-network = { path = "../network" }
+ra-codec = { path = "../codec" }
+ra-auth = { path = "../auth" }
+ra-desktop = { path = "../desktop" }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+bytes = { workspace = true }

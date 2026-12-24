@@ -1,0 +1,17 @@
+[package]
+name = "ra-network"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ra-protocol = { path = "../protocol" }
+tokio = { workspace = true }
+quinn = { workspace = true }
+rustls = { workspace = true }
+rcgen = { workspace = true }
+bytes = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
